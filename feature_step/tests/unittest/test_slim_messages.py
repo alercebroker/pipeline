@@ -6,6 +6,8 @@ and collect_candids. Plain dicts and a mock survey: no Kafka, no database.
 import unittest  # test case base class
 from unittest import mock  # fake survey
 
+from features.step import FeatureStep  # step under test
+
 
 class MessagesTestCase(unittest.TestCase):
     """The four helpers keep the behaviour the step had inline."""
@@ -50,3 +52,35 @@ class MessagesTestCase(unittest.TestCase):
             {"oid": 5, "measurement_id": [3]},  # repeated oid 5
         ]  # end of the messages
         self.assertEqual(collect_candids(messages, "measurement_id"), {5: [1, 2, 3], 6: [4]})  # concatenated per oid
+
+
+class StepExecuteTestCase(unittest.TestCase):
+    """FeatureStep.execute collects candids per message, after the references read."""
+
+    def build(self):
+        """Return a step with a mocked survey and mocked heavy collaborators."""
+        step = FeatureStep.__new__(FeatureStep)  # no __init__: no Kafka, no database
+        step.survey = mock.Mock()  # survey that builds the objects
+        step.survey.needs_references = True  # the references read happens
+        step.id_column = "measurement_id"  # key holding the detection ids
+        step._get_sql_references = mock.Mock(return_value=None)  # database read replaced
+        step.lightcurve_preprocessor = mock.Mock()  # preprocessing replaced
+        step.feature_extractor = mock.Mock()  # extraction replaced
+        step.produce_to_scribe = mock.Mock()  # scribe sending replaced
+        return step  # ready to run execute
+
+    def test_missing_id_column_raises_after_references_and_first_build(self):
+        """The KeyError of the second message comes after the references read and the first build."""
+        step = self.build()  # scripted step
+        messages = [{"oid": 1, "measurement_id": [1]}, {"oid": 2}]  # second message lacks the id column
+        with self.assertRaises(KeyError):  # raised by the second message
+            step.execute(messages)  # call under test
+        step._get_sql_references.assert_called_once()  # references were read first
+        step.survey.build_astro_object.assert_called_once()  # only the first message was built
+
+    def test_repeated_oid_candids_reach_output_messages(self):
+        """Two messages of one oid give one concatenated list to output_messages."""
+        step = self.build()  # scripted step
+        messages = [{"oid": 5, "measurement_id": [1, 2]}, {"oid": 5, "measurement_id": [3]}]  # repeated oid
+        step.execute(messages)  # call under test
+        self.assertEqual(step.survey.output_messages.call_args[0][2], {5: [1, 2, 3]})  # third argument is candids
