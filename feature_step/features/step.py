@@ -26,6 +26,7 @@ from .database import (  # database access of the step
 from .surveys.registry import get_survey  # SURVEY name -> Survey object
 from .scribe_sender import send_commands  # produce a list of scribe commands and flush once
 from .xmatch import XmatchEnricher  # xmatch query, attach and scribe commands
+from .messages import gather_epochs, has_enough_detections, with_index_column, collect_candids  # message preparation helpers
 
 from importlib.metadata import version  # installed version of the feature-step package
 
@@ -146,24 +147,11 @@ class FeatureStep(GenericStep):
             commands = self.xmatch.commands(results, messages)  # every match goes to scribe
             if commands:  # the producer is only touched when there is something to send, as before
                 send_commands(self.scribe_producer.producer, self.scribe_topic_name, commands)  # produce in order, one flush
-        filtered_messages = []  # copies of the messages with their epochs gathered
-        for message in messages:  # every incoming message
-            filtered_message = message.copy()  # shallow copy, the input message keeps its own keys
-            filtered_message["detections"] = self.survey.epochs_from_message(message)  # epochs the survey keeps
-            filtered_messages.append(filtered_message)  # candidate for the count filter
-
-        def has_enough_detections(message: dict) -> bool:
-            """Return whether the message has at least min_detections_features non-forced epochs."""
-            n_dets = len([True for det in message["detections"] if not det.get("forced", False)])  # non-forced epochs
-            return n_dets >= self.min_detections_features  # enough to compute features
-
-        filtered_messages = list(filter(has_enough_detections, filtered_messages))  # drop objects with too few epochs
-
-        return filtered_messages  # messages execute will process
+        return [m for m in gather_epochs(messages, self.survey) if has_enough_detections(m, self.min_detections_features)]  # messages execute will process
 
     def execute(self, messages):
         """Build one AstroObject per message, compute its features, send the scribe commands and return the output."""
-        candids = {}  # oid -> detection ids of its messages
+        candids = collect_candids(messages, self.id_column)  # oid -> detection ids of its messages
         astro_objects = []  # one AstroObject per message
         messages_to_process = []  # messages in the same order as astro_objects
 
@@ -174,16 +162,8 @@ class FeatureStep(GenericStep):
         references_db = self._get_sql_references(list(oids)) if self.survey.needs_references else None  # db references, only for the surveys that use them
 
         for message in messages:  # every prepared message
-            if not message["oid"] in candids:  # first message of this oid
-                candids[message["oid"]] = []  # start its list
-            candids[message["oid"]].extend(message[self.id_column]) #guarda los candid de cada oid
-            m = map(  # epochs with their index_column, built lazily
-                lambda x: {**x, "index_column": str(x[self.id_column]) + "_" + str(x["oid"])},  # "<detection id>_<oid>"
-                message.get("detections", []),  # epochs gathered by pre_execute
-            )  # end of the map
-
             ao = self.survey.build_astro_object(  # the survey builds the AstroObject
-                list(m),  # epochs with index_column
+                with_index_column(message.get("detections", []), self.id_column),  # epochs gathered by pre_execute, with index_column
                 self.survey.forced_from_message(message),  # forced photometry the survey passes apart
                 message.get("xmatches", None),  # allwise match or None
                 references_db,  # db references or None
