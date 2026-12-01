@@ -25,6 +25,7 @@ from .database import (  # database access of the step
 
 from .surveys.registry import get_survey  # SURVEY name -> Survey object
 from .scribe_sender import send_commands  # produce a list of scribe commands and flush once
+from .settings import read_settings  # step config values and their checks
 from .xmatch import XmatchEnricher  # xmatch query, attach and scribe commands
 from .messages import gather_epochs, has_enough_detections, with_index_column, collect_candids  # message preparation helpers
 
@@ -60,33 +61,23 @@ class FeatureStep(GenericStep):
         scribe_class = get_class(self.config["SCRIBE_PRODUCER_CONFIG"]["CLASS"])  # producer class named in the config
         self.scribe_producer = scribe_class(self.config["SCRIBE_PRODUCER_CONFIG"])  # producer of the scribe commands
 
-        self.scribe_topic_name = self.config["SCRIBE_PRODUCER_CONFIG"].get("TOPIC")  # topic of the scribe commands
         self.db_sql = db_sql  # connection for references, version id and LUT
         self.logger = logging.getLogger("alerce.FeatureStep")  # step logger
         self.survey = get_survey(self.config.get("SURVEY"))  # Survey object; ValueError when missing or unknown
         self.survey_name = self.survey.name  # the SURVEY string, sent in the xmatch scribe command
-        self.use_xmatch = self.config.get("USE_XMATCH", False)  # whether to ask the xmatch service
-        # Catalogs to cross-match against (one conesearch request per catalog).
-        self.xmatch_catalogs = self.config.get("XMATCH_CATALOGS", ["allwise", "gaia"])  # catalogs from the config, with default
-
-        # Get schema from configuration
-        self.schema = self.config.get("DB_CONFIG", {}).get("SCHEMA", "multisurvey")  # db schema, multisurvey by default
-
         self.id_column = self.survey.id_column  # message key and epoch key holding the detection id
         self.lightcurve_preprocessor = self.survey.make_preprocessor()  # preprocessor of the survey
         self.feature_extractor = self.survey.make_extractor()  # feature extractor of the survey
         self.extractor_group = type(self.feature_extractor).__name__  # class name of the extractor
 
-        # Get version name and resolve version_id from version_lut table
+        settings = read_settings(self.config)  # step config values; ValueError for a bad version, before any database call
+        self.scribe_topic_name = settings.scribe_topic  # topic of the scribe commands
+        self.use_xmatch = settings.use_xmatch  # whether to ask the xmatch service
+        self.xmatch_catalogs = settings.xmatch_catalogs  # catalogs to cross-match against
+        self.schema = settings.schema  # db schema, multisurvey by default
+        self.min_detections_features = settings.min_detections_features  # minimum non-forced epochs per object
+        self.feature_version = settings.feature_version  # validated version text
         version_name = version("feature-step")  # installed package version
-        feature_version = self.config.get("FEATURE_VERSION")  # version from the step config
-        if feature_version is None:  # key absent
-            raise ValueError("FEATURE_VERSION is missing from the step config")  # no silent default
-        if not isinstance(feature_version, str):  # float, int, bool or list: yaml read an unquoted value
-            raise ValueError(f"FEATURE_VERSION must be a quoted string, got {feature_version!r}")  # 1.10 would become 1.1
-        self.feature_version = feature_version.strip()  # text without surrounding blanks
-        if not self.feature_version:  # empty or blank
-            raise ValueError("FEATURE_VERSION is empty in the step config")  # no silent default
         self.extractor_version = get_or_create_version_id(  # id of that version pair for this survey
             self.db_sql, self.schema, version_name, self.feature_version, self.survey.sid, self.survey.tid, self.logger  # connection, schema, versions, ids, logger
         )  # end of the version lookup
@@ -98,14 +89,8 @@ class FeatureStep(GenericStep):
 
         # Initialize xmatch client
         if self.use_xmatch:  # only when the xmatch is enabled
-            self.xmatch_client = XmatchClient(**self.config.get("XMATCH_CONFIG", {}))  # client of the xmatch service, arguments from the config
+            self.xmatch_client = XmatchClient(**settings.xmatch_config)  # client of the xmatch service, arguments from the config
             self.xmatch = XmatchEnricher(self.xmatch_client, self.xmatch_catalogs, self.survey_name)  # query, attach and commands
-
-        self.min_detections_features = config.get("MIN_DETECTIONS_FEATURES", None)  # minimum non-forced epochs per object
-        if self.min_detections_features is None:  # not configured
-            self.min_detections_features = 1  # default: one detection
-        else:  # configured
-            self.min_detections_features = int(self.min_detections_features)  # may arrive as a string
 
     def produce_to_scribe(self, astro_objects: List[AstroObject]):
         """Send the scribe commands of the survey: the object updates first, then the feature upserts."""
