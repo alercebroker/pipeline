@@ -14,7 +14,7 @@
 
 ## Global Constraints
 
-- No behaviour change. A difference found while moving code is restored, not documented: `sid == 2` skips the xmatch, a match without `catalog` is written as `allwise`, an oid missing from the batch gets `sid` 1, one flush after the last command of each list and none for an empty list.
+- No behaviour change. A difference found while moving code is restored, not documented: `sid == 2` skips the xmatch, a match without `catalog` is written as `allwise`, an oid missing from the batch gets `sid` 1, one flush after the last command of each list and none for an empty list. One exception (spec amendment, non-goal 1): a non-numeric `MIN_DETECTIONS_FEATURES` raises in `read_settings`, before the database calls.
 - No committed test file changes (criterion 8). New tests go in new files under `feature_step/tests/unittest/`, seen red before the code exists.
 - `FeatureStep` keeps the attributes `scribe_producer`, `xmatch_client` (only when the xmatch is on), `use_xmatch`, `feature_version`, `extractor_version`, `feature_name_lut` and the method `_get_sql_references` (criterion 6). `get_or_create_version_id`, `get_feature_name_lut` and `get_sql_references` stay imported in `step.py` and called through those names.
 - Every new or changed line carries a `#` comment; every public function and class a docstring (a `def`/`class` line with a docstring below needs no `#`).
