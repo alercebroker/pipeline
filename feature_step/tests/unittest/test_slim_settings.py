@@ -86,6 +86,14 @@ class SettingsTestCase(unittest.TestCase):
                 self.assertIn(f"FEATURE_VERSION must be a quoted string, got {value!r}", str(raised.exception))  # today's text
 
 
+    def test_old_read_order_is_kept(self):
+        """A DB_CONFIG of None fails on its schema read before the missing FEATURE_VERSION is seen."""
+        from features.settings import read_settings  # imported here so a missing module fails this test only
+
+        with self.assertRaises(AttributeError):  # the schema read came first in the old __init__
+            read_settings({"DB_CONFIG": None, "SCRIBE_PRODUCER_CONFIG": {}})  # two faults, no FEATURE_VERSION
+
+
 class StepTestCase(unittest.TestCase):
     """step.py keeps only orchestration and reports faults in the same order as before."""
 
@@ -109,4 +117,29 @@ class StepTestCase(unittest.TestCase):
             with mock.patch.object(step_module, "get_feature_name_lut"):  # no LUT read from the db
                 with self.assertRaises(ValueError) as raised:  # the first fault wins
                     FeatureStep(config=config, db_sql=mock.MagicMock())  # step under test
-        self.assertNotIn("FEATURE_VERSION", str(raised.exception))  # the survey error, not the version one
+        self.assertIn("unknown SURVEY 'not-a-survey'", str(raised.exception))  # the survey error itself
+        self.assertNotIn("FEATURE_VERSION", str(raised.exception))  # not the version one
+
+    def test_valid_step_keeps_its_attributes(self):
+        """A valid config with every key set shows up unchanged on the step attributes."""
+        config = {  # every key the settings read
+            "PRODUCER_CONFIG": PRODUCER_CONFIG,  # mocked producer
+            "CONSUMER_CONFIG": CONSUMER_CONFIG,  # mocked consumer
+            "SCRIBE_PRODUCER_CONFIG": {**SCRIBE_PRODUCER_CONFIG, "TOPIC": "scribe-x"},  # mocked scribe producer with a topic
+            "SURVEY": "lsst",  # known survey
+            "FEATURE_VERSION": "2.0.0",  # version
+            "DB_CONFIG": {"SCHEMA": "other"},  # schema
+            "XMATCH_CATALOGS": ["vizier"],  # catalogs
+            "MIN_DETECTIONS_FEATURES": "4",  # minimum, as a string
+            "USE_XMATCH": False,  # xmatch off
+        }  # end of the config
+        with mock.patch.object(step_module, "get_or_create_version_id"):  # no version lookup in the db
+            with mock.patch.object(step_module, "get_feature_name_lut"):  # no LUT read from the db
+                step = FeatureStep(config=config, db_sql=mock.MagicMock())  # step under test
+        self.assertEqual(step.scribe_topic_name, "scribe-x")  # from the producer block
+        self.assertEqual(step.schema, "other")  # from DB_CONFIG
+        self.assertEqual(step.xmatch_catalogs, ["vizier"])  # from XMATCH_CATALOGS
+        self.assertEqual(step.min_detections_features, 4)  # converted to int
+        self.assertIs(step.use_xmatch, False)  # from USE_XMATCH
+        self.assertEqual(step.feature_version, "2.0.0")  # from FEATURE_VERSION
+        self.assertFalse(hasattr(step, "xmatch_client"))  # no client when the xmatch is off
