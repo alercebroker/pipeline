@@ -151,7 +151,7 @@ class FeatureStep(GenericStep):
 
     def execute(self, messages):
         """Build one AstroObject per message, compute its features, send the scribe commands and return the output."""
-        candids = collect_candids(messages, self.id_column)  # oid -> detection ids of its messages
+        candids = {}  # oid -> detection ids of its messages
         astro_objects = []  # one AstroObject per message
         messages_to_process = []  # messages in the same order as astro_objects
 
@@ -162,6 +162,8 @@ class FeatureStep(GenericStep):
         references_db = self._get_sql_references(list(oids)) if self.survey.needs_references else None  # db references, only for the surveys that use them
 
         for message in messages:  # every prepared message
+            for oid, ids in collect_candids([message], self.id_column).items():  # this message's detection ids, KeyError here as before
+                candids.setdefault(oid, []).extend(ids)  # appended to the oid's list in message order
             ao = self.survey.build_astro_object(  # the survey builds the AstroObject
                 with_index_column(message.get("detections", []), self.id_column),  # epochs gathered by pre_execute, with index_column
                 self.survey.forced_from_message(message),  # forced photometry the survey passes apart
