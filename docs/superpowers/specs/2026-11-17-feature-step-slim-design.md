@@ -19,7 +19,10 @@ counting the xmatch one), config reading (~25), message preparation (~35).
    the batch gets `sid` 1 in its xmatch command, the flush pattern (below).
    One exception: a `MIN_DETECTIONS_FEATURES` that is not a number raises
    `ValueError` in `read_settings`, before the database calls, where it used to
-   raise after the version id and the LUT were read.
+   raise after the version id and the LUT were read. When a faulty config has a
+   second fault outside `read_settings` (a survey factory that raises, the package
+   not installed, the xmatch client failing), which of the two errors is raised
+   may differ from before.
 2. No change to the scribe, the database, the schemas, the `Survey` contract, the
    charts or the deployed configs.
 3. No version bump, no image, no deploy. The running image stays the one of PR #646.
