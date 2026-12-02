@@ -14,15 +14,16 @@ import fastavro
 import fastavro.schema
 from unittest import mock
 
+import numpy as np
 import pandas as pd
 
 from features.step import FeatureStep
-from features.utils.parsers import (
-    detections_to_astro_object,
-    get_bogus_flags_for_each_detection,
-    prepare_ao_features_for_db,
-    prepare_ao_features_for_db_lsst,
-)
+from features.surveys.lsst.scribe import prepare_ao_features_for_db_lsst  # lsst feature rows for the db
+from features.surveys.ztf.astro_object import (  # ztf parser functions
+    detections_to_astro_object,  # ztf epochs -> AstroObject
+    get_bogus_flags_for_each_detection,  # rb and procstatus per epoch
+)  # end of the ztf parser imports
+from features.surveys.ztf.scribe import prepare_ao_features_for_db  # ztf feature rows for the db
 from lc_classifier.features.core.base import query_ao_table
 from lc_classifier.features.composites.ztf import ZTFFeatureExtractor
 from lc_classifier.features.preprocess.ztf import ZTFLightcurvePreprocessor
@@ -49,6 +50,7 @@ def build_step(**extra_config):
         "CONSUMER_CONFIG": CONSUMER_CONFIG,
         "SCRIBE_PRODUCER_CONFIG": SCRIBE_PRODUCER_CONFIG,
         "SURVEY": "ztf",
+        "FEATURE_VERSION": "0.1.0",  # version row of feature_version_lut
         **extra_config,
     }
     step = FeatureStep(config=config, db_sql=mock.MagicMock())
@@ -193,6 +195,22 @@ class ParserTestCase(unittest.TestCase):
         det_mag = ao.detections[ao.detections["unit"] == "magnitude"]
         self.assertTrue(det_mag["rb"].notna().all())
         self.assertTrue(det_mag["distnr"].notna().all())
+
+    def test_exptime_reaches_the_astro_object(self):
+        # candidate and forced_photometry carry exptime; prv_candidate does not.
+        message = generate_message(n_detections=2, n_previous_detections=2, n_forced=2)
+        message["detections"][0]["exptime"] = 240.0
+        ao = astro_object_from(message)
+
+        det_mag = ao.detections[ao.detections["unit"] == "magnitude"]
+        exptime = dict(zip(det_mag["candid"], det_mag["exptime"]))
+        self.assertEqual(240.0, exptime[message["detections"][0]["measurement_id"]])
+        self.assertEqual(30.0, exptime[message["detections"][1]["measurement_id"]])
+        for epoch in message["previous_detections"]:
+            self.assertTrue(np.isnan(exptime[epoch["measurement_id"]]))
+
+        forced_mag = ao.forced_photometry[ao.forced_photometry["unit"] == "magnitude"]
+        self.assertTrue((forced_mag["exptime"] == 30.0).all())
 
     def test_parser_indexes_detections_by_aid(self):
         # Given epochs that already carry `aid` (execute stamps it; so does
@@ -360,8 +378,8 @@ class ParserTestCase(unittest.TestCase):
 class ExecuteTestCase(unittest.TestCase):
     def test_execute_stamps_aid_and_passes_no_separate_forced_list(self):
         step = build_step()
-        spy = mock.MagicMock(wraps=step.detections_to_astro_object_fn)
-        step.detections_to_astro_object_fn = spy
+        spy = mock.patch("features.surveys.ztf.detections_to_astro_object", wraps=detections_to_astro_object).start()  # spy on the parser ZTFSurvey.build_astro_object calls
+        self.addCleanup(mock.patch.stopall)  # remove the spy after the test
 
         message = generate_message(n_detections=4, n_previous_detections=2, n_forced=3)
         step.execute(step.pre_execute([message]))
