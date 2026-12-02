@@ -88,9 +88,10 @@ class FeatureStep(GenericStep):
         )  # end of the LUT read
 
         # Initialize xmatch client
-        if self.use_xmatch:  # only when the xmatch is enabled
+        self.xmatch = XmatchEnricher(None, self.xmatch_catalogs, self.survey_name)  # query, attach and commands; pre_execute syncs the client in
+        if self.use_xmatch:  # the client only exists when the xmatch is enabled
             self.xmatch_client = XmatchClient(**settings.xmatch_config)  # client of the xmatch service, arguments from the config
-            self.xmatch = XmatchEnricher(self.xmatch_client, self.xmatch_catalogs, self.survey_name)  # query, attach and commands
+            self.xmatch.client = self.xmatch_client  # the enricher starts with the client the step built
 
     def produce_to_scribe(self, astro_objects: List[AstroObject]):
         """Send the scribe commands of the survey: the object updates first, then the feature upserts."""
