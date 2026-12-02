@@ -136,6 +136,10 @@ def detections_to_astro_object(  # signature spans several lines
         "band",  # numeric band
         "isdiffpos",  # sign of the difference flux
         "forced",  # forced photometry flag
+        # Seconds; candidate and forced_photometry carry it, prv_candidate does
+        # not. The preprocessor uses it to move start-of-exposure times to
+        # mid-exposure.
+        "exptime",  # exposure time in seconds (PR #653)
     ]  # end of the keys
 
     # Forced epochs arrive inline in `detections` with a per-row `forced` flag,
@@ -155,6 +159,8 @@ def detections_to_astro_object(  # signature spans several lines
         values.append(row)  # add the row
 
     a = pd.DataFrame(data=values, columns=detection_keys)  # rows -> frame
+    # Absent on prv_candidate rows: keep it float so missing values are NaN.
+    a["exptime"] = pd.to_numeric(a["exptime"], errors="coerce")  # float column, NaN where the epoch has no exptime
     a.fillna(value=np.nan, inplace=True)  # None -> NaN
 
     # A record's type selects at most one spelling of the corrected magnitude --
