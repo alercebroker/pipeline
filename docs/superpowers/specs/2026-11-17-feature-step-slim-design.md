@@ -22,7 +22,9 @@ counting the xmatch one), config reading (~25), message preparation (~35).
    raise after the version id and the LUT were read. When a faulty config has a
    second fault outside `read_settings` (a survey factory that raises, the package
    not installed, the xmatch client failing), which of the two errors is raised
-   may differ from before.
+   may differ from before. A match whose oid is missing or is not an integer
+   raises before any xmatch command is produced, where the commands of the
+   matches before it used to be produced (not flushed) before the error.
 2. No change to the scribe, the database, the schemas, the `Survey` contract, the
    charts or the deployed configs.
 3. No version bump, no image, no deploy. The running image stays the one of PR #646.
