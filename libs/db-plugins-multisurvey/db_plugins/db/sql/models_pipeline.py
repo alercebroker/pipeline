@@ -1062,6 +1062,8 @@ class Probability(Base):
 
 
 class Feature(Base):
+    """Value of one feature of one object in one band and the step version that computed it."""
+
     __tablename__ = "feature"
 
     oid = Column(BigInteger, nullable=False)
@@ -1102,6 +1104,8 @@ class FeatureNameLut(Base):
 
 
 class FeatureVersionLut(Base):
+    """One (step version, feature version) pair registered by the feature step for a survey."""
+
     __tablename__ = "feature_version_lut"
 
     step_version_id = Column(SmallInteger, nullable=False)  # renamed from version_id
