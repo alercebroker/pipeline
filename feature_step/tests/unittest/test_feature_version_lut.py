@@ -21,7 +21,7 @@ from .test_surveys_golden import CONSUMER_CONFIG, PRODUCER_CONFIG, SCRIBE_PRODUC
 SELECT_SQL = "SELECT step_version_id FROM multisurvey.feature_version_lut WHERE step_version_name = :step_version_name AND feature_version = :feature_version AND sid = :sid AND tid = :tid"  # expected select
 MAX_SQL = "SELECT COALESCE(MAX(step_version_id), 0) FROM multisurvey.feature_version_lut WHERE sid = :sid AND tid = :tid"  # expected max query
 INSERT_SQL = "INSERT INTO multisurvey.feature_version_lut (step_version_id, step_version_name, feature_version, sid, tid) VALUES (:step_version_id, :step_version_name, :feature_version, :sid, :tid)"  # expected insert
-V = ("27.8.0", "0.1.0", 1, 2)  # version_name, feature_version, sid, tid
+V = ("27.8.0", "0.1.0", 1, 2)  # step_version_name, feature_version, sid, tid
 
 
 class FakeResult:
@@ -111,7 +111,7 @@ class LookupTestCase(unittest.TestCase):
         self.assertEqual(db.commits, 0)  # nothing inserted
 
     def test_select_filters_by_the_four_values(self):
-        """The select compares version_name, feature_version, sid and tid."""
+        """The select compares step_version_name, feature_version, sid and tid."""
         db = FakeDb([row(7)])  # select finds id 7
         get_or_create_version_id(db, "multisurvey", *V)  # call under test
         sql, params = db.calls[0]  # the select
@@ -119,7 +119,7 @@ class LookupTestCase(unittest.TestCase):
         self.assertEqual(params, {"step_version_name": "27.8.0", "feature_version": "0.1.0", "sid": 1, "tid": 2})  # and bound
 
     def test_new_combination_inserts_next_id(self):
-        """A miss inserts the four values with MAX(version_id) + 1 taken over sid and tid."""
+        """A miss inserts the four values with MAX(step_version_id) + 1 taken over sid and tid."""
         db = FakeDb([row(None, found=False), row(4), None])  # select misses, max is 4, insert
         self.assertEqual(get_or_create_version_id(db, "multisurvey", *V), 5)  # next id
         sql, params = db.calls[2]  # the insert
