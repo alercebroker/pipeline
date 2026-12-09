@@ -517,7 +517,7 @@ def parse_features(raw_features: dict) -> list:
             "sid": sid,
             "feature_id": feature_id,
             "band": band,
-            "version": version,
+            "step_version_id": version,  # column renamed from version
             "value": feature.get("value"),
             "mjd": mjd,
         }

@@ -1068,7 +1068,7 @@ class Feature(Base):
     sid = Column(SmallInteger, nullable=False)
     feature_id = Column(SmallInteger, nullable=False)
     band = Column(SmallInteger, nullable=False)
-    version = Column(SmallInteger, nullable=False)
+    step_version_id = Column(SmallInteger, nullable=False)  # renamed from version
     value = Column(DOUBLE_PRECISION)
     updated_date = Column(Date, server_default=func.now(), onupdate=func.now())
 
@@ -1104,14 +1104,15 @@ class FeatureNameLut(Base):
 class FeatureVersionLut(Base):
     __tablename__ = "feature_version_lut"
 
-    version_id = Column(SmallInteger, nullable=False)
-    version_name = Column(VARCHAR, nullable=False)
+    step_version_id = Column(SmallInteger, nullable=False)  # renamed from version_id
+    step_version_name = Column(VARCHAR, nullable=False)  # renamed from version_name
     feature_version = Column(VARCHAR, nullable=False, server_default="1.0.0")  # version from the step config; old rows take 1.0.0
     sid = Column(SmallInteger, nullable=False)
     tid = Column(SmallInteger, nullable=False)
+    created_date = Column(Date, server_default=func.now())  # same as feature_name_lut
 
     __table_args__ = (
-        PrimaryKeyConstraint("version_id", "sid", name="pk_feature_version_lut_versionid_sid"),
+        PrimaryKeyConstraint("step_version_id", "sid", name="pk_feature_version_lut_versionid_sid"),  # key column renamed
     )
 
 

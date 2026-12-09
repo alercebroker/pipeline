@@ -497,7 +497,7 @@ class FeatureCommand(Command):
             constraint="pk_feature_oid_featureid_band",
             set_={
                 "value": stmt.excluded.value,
-                "version": stmt.excluded.version,
+                "step_version_id": stmt.excluded.step_version_id,  # column renamed from version
                 "updated_date": func.now(),
             },
         )

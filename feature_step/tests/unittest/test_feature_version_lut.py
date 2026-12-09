@@ -97,7 +97,7 @@ class ModelTestCase(unittest.TestCase):
         self.assertFalse(col.nullable)  # not null
         self.assertEqual(col.server_default.arg, "1.0.0")  # backfills old rows
         pk = [c.name for c in FeatureVersionLut.__table__.primary_key]  # key columns
-        self.assertEqual(pk, ["version_id", "sid"])  # unchanged
+        self.assertEqual(pk, ["step_version_id", "sid"])  # unchanged, column renamed
 
 
 class LookupTestCase(unittest.TestCase):
