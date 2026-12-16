@@ -8,3 +8,12 @@
 
 **/__pycache__
 **/.pytest_cache
+
+# Local environments and secrets. Dockerfiles COPY whole lib directories, so
+# without these a local build ships the developer's venvs and .env files.
+**/.venv
+**/.env
+**/.env.*
+!**/.env.example
+**/.envrc
+**/.direnv
