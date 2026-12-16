@@ -40,6 +40,18 @@ def _set_search_path_on_connect(engine, schema):
         dbapi_connection.commit()  # a later rollback would otherwise undo the SET
 
 
+def _ddl_schema(schema: str | None) -> str | None:
+    """The schema tables are created in, from SCHEMA used as a search path.
+
+    SCHEMA is a search path for connections (e.g. "multisurvey,public"), but
+    partition DDL needs a single schema name. create_all() creates tables in
+    the first schema of the search path, so the partitions go there as well.
+    """
+    if not schema:
+        return schema
+    return schema.split(",")[0].strip()
+
+
 class PsqlDatabase:
     def __init__(self, db_config: dict, engine=None, poolclass: str | None = None) -> None:
         db_url = get_db_url(db_config)
@@ -78,7 +90,7 @@ class PsqlDatabase:
             for mapper in Base.registry.mappers:
                 table_class = mapper.class_
                 if getattr(table_class, "__n_partitions__", None):
-                    table_class.__create_partitions__(conn, self.schema)
+                    table_class.__create_partitions__(conn, _ddl_schema(self.schema))
 
         self.insert_initial_data()
 
