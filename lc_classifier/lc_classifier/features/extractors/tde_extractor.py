@@ -66,6 +66,12 @@ class TDETailExtractor(FeatureExtractor):
                 (band_observations["mjd"] > t_d)
                 & (band_observations["mjd"] < t_d + 200)
             ]
+            if len(after_t_d) < 2:
+                features.append(("TDE_decay", np.nan, band))
+                features.append(("TDE_decay_chi", np.nan, band))
+                features.append(("TDE_mag0", np.nan, band))
+                features.append(("TDE_mjd_ref", t_d, band))
+                continue
 
             x = 2.5 * np.log10(after_t_d.mjd.values - t_d + 40)
             y = after_t_d.brightness.values
