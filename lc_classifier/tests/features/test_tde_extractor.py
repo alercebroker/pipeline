@@ -30,6 +30,52 @@ class TestTDETailExtractor(unittest.TestCase):
         feature_extractor.compute_features_single_object(astro_object)
         print(astro_object.features)
 
+    def test_insufficient_post_peak_observations(self):
+        import pandas as pd
+        from lc_classifier.features.core.base import AstroObject
+
+        points = [
+            # Band g: brightest observation is last (0 post-peak points)
+            ("g", 60000.0, 100.0),
+            ("g", 60005.0, 400.0),
+            ("g", 60010.0, 1000.0),
+            # Band r: only 1 post-peak point (underdetermined 2-param fit)
+            ("r", 60000.0, 200.0),
+            ("r", 60005.0, 1000.0),
+            ("r", 60020.0, 500.0),
+            # Band i: 4 post-peak points (valid decay fit control)
+            ("i", 60000.0, 1000.0),
+            ("i", 60010.0, 700.0),
+            ("i", 60030.0, 400.0),
+            ("i", 60060.0, 200.0),
+            ("i", 60100.0, 100.0),
+        ]
+        rows = [
+            {
+                "oid": "test",
+                "mjd": mjd,
+                "brightness": flux,
+                "e_brightness": 5.0,
+                "fid": fid,
+                "sid": "ztf",
+                "tid": "ztf",
+                "unit": "diff_flux",
+            }
+            for fid, mjd, flux in points
+        ]
+        ao = AstroObject(detections=pd.DataFrame(rows), metadata=pd.DataFrame())
+        TDETailExtractor(bands=["g", "r", "i"]).compute_features_single_object(ao)
+        feat = {(r["fid"], r["name"]): r["value"] for _, r in ao.features.iterrows()}
+        for band, expected_t_d in (("g", 60010.0), ("r", 60005.0)):
+            assert np.isnan(feat[(band, "TDE_decay")])
+            assert np.isnan(feat[(band, "TDE_decay_chi")])
+            assert np.isnan(feat[(band, "TDE_mag0")])
+            assert feat[(band, "TDE_mjd_ref")] == expected_t_d
+        assert np.isfinite(feat[("i", "TDE_decay")])
+        assert np.isfinite(feat[("i", "TDE_decay_chi")])
+        assert np.isfinite(feat[("i", "TDE_mag0")])
+        assert feat[("i", "TDE_mjd_ref")] == 60000.0
+
 
 class TestFleetExtractor(unittest.TestCase):
     def test_ztf(self):
